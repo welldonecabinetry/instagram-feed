@@ -14,16 +14,6 @@ jobs:
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
         run: python fetch.py
-      - name: Extend Instagram access (Mondays)
-        if: ${{ always() }}
-        continue-on-error: true
-        env:
-          IG_TOKEN: ${{ secrets.IG_TOKEN }}
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-        run: |
-          if [ "$(date +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            NEW=$(python refresh_token.py) && gh secret set IG_TOKEN --body "$NEW" && echo "token extended"
-          fi
       - name: Publish
         run: |
           git config user.name "feed-bot"
