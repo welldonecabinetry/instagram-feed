@@ -1,9 +1,11 @@
 """Daily job: pulls the latest @welldone.cabinetry posts and saves them for the website.
+Uses a read-only, never-expiring token of the Meta system user "site-feed" (secret IG_TOKEN).
 Output: docs/feed.json + docs/img/<id>.jpg (served by GitHub Pages)."""
 import json, os, pathlib, urllib.parse, urllib.request, datetime
 
-TOKEN = os.environ["IG_TOKEN"]
+TOKEN = os.environ["IG_TOKEN"].strip()
 COUNT = int(os.environ.get("IG_COUNT", "12"))
+API = "https://graph.facebook.com/v21.0/"
 OUT = pathlib.Path("docs"); IMG = OUT / "img"
 IMG.mkdir(parents=True, exist_ok=True)
 
@@ -11,10 +13,18 @@ def get(url):
     with urllib.request.urlopen(url, timeout=60) as r:
         return r.read()
 
-q = urllib.parse.urlencode({
-    "fields": "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp",
-    "limit": COUNT, "access_token": TOKEN})
-data = json.loads(get("https://graph.instagram.com/me/media?" + q))["data"]
+def api(path, **params):
+    params["access_token"] = TOKEN
+    return json.loads(get(API + path + "?" + urllib.parse.urlencode(params)))
+
+# find the Instagram business account linked to the Facebook Page
+ig_id = os.environ.get("IG_USER_ID", "").strip()
+if not ig_id:
+    pages = api("me/accounts", fields="name,instagram_business_account")["data"]
+    ig_id = next(p["instagram_business_account"]["id"] for p in pages if p.get("instagram_business_account"))
+
+data = api(f"{ig_id}/media", limit=COUNT,
+           fields="id,caption,media_type,media_url,thumbnail_url,permalink,timestamp")["data"]
 
 posts, keep = [], set()
 for p in data:
