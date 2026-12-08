@@ -1,0 +1,32 @@
+name: Update Instagram feed
+on:
+  schedule:
+    - cron: "17 13 * * *"   # every day ~5-6 AM California time
+  workflow_dispatch:         # "Run workflow" button for a manual update
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download latest posts
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: python fetch.py
+      - name: Extend Instagram access (Mondays)
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          if [ "$(date +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            NEW=$(python refresh_token.py) && gh secret set IG_TOKEN --body "$NEW" && echo "token extended"
+          fi
+      - name: Publish
+        run: |
+          git config user.name "feed-bot"
+          git config user.email "feed-bot@users.noreply.github.com"
+          git add docs
+          git diff --cached --quiet || (git commit -m "Update Instagram feed" && git push)
