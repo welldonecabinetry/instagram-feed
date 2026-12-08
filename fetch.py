@@ -25,7 +25,7 @@ if not ig_id:
 
 FIELDS = "id,caption,media_type,media_url,thumbnail_url,permalink,shortcode,timestamp,is_shared_to_feed"
 media, after = [], None
-while len(media) < 300:                      # newest 300 posts (enough to find pinned ones)
+while len(media) < 1000:                     # enough history to find pinned/older grid posts
     q = {"limit": 50, "fields": FIELDS}
     if after:
         q["after"] = after
@@ -38,11 +38,27 @@ while len(media) < 300:                      # newest 300 posts (enough to find 
 # like the Instagram profile grid: skip reels that were posted to the Reels tab only
 media = [m for m in media if m.get("is_shared_to_feed") is not False]
 
-# pinned posts first (Instagram's API doesn't expose pins, so they're listed in pinned.txt)
-pinned = [l.strip().rstrip("/").split("/")[-1] for l in open("pinned.txt") if l.strip() and not l.startswith("#")] \
-    if os.path.exists("pinned.txt") else []
+# order like the Instagram profile grid (pins + custom order are listed in pinned.txt)
+pinned, order, synced = [], [], ""
+if os.path.exists("pinned.txt"):
+    for l in open("pinned.txt"):
+        l = l.strip()
+        if not l or l.startswith("#"):
+            continue
+        if l.startswith("synced:"):
+            synced = l.split(":", 1)[1].strip()
+        elif l.startswith("pinned:"):
+            pinned.append(l.split(":", 1)[1].strip().rstrip("/").split("/")[-1])
+        else:
+            order.append(l.rstrip("/").split("/")[-1])
 by_code = {m.get("shortcode"): m for m in media}
-data = [by_code[c] for c in pinned if c in by_code] + [m for m in media if m.get("shortcode") not in pinned]
+listed = set(pinned + order)
+ts = lambda m: m["timestamp"].replace("+0000", "Z")
+new_posts = [m for m in media if m.get("shortcode") not in listed and (not synced or ts(m) > synced)]
+rest = [m for m in media if m.get("shortcode") not in listed and synced and ts(m) <= synced]
+data = [by_code[c] for c in pinned if c in by_code] + new_posts + [by_code[c] for c in order if c in by_code]
+if not order:
+    data += rest
 data = data[:COUNT]
 
 posts, keep = [], set()
