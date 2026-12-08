@@ -4,7 +4,7 @@ Output: docs/feed.json + docs/img/<id>.jpg (served by GitHub Pages)."""
 import json, os, pathlib, urllib.parse, urllib.request, datetime
 
 TOKEN = os.environ["IG_TOKEN"].strip()
-COUNT = int(os.environ.get("IG_COUNT", "12"))
+COUNT = int(os.environ.get("IG_COUNT", "16"))
 API = "https://graph.facebook.com/v21.0/"
 OUT = pathlib.Path("docs"); IMG = OUT / "img"
 IMG.mkdir(parents=True, exist_ok=True)
@@ -38,6 +38,7 @@ for p in data:
     keep.add(name)
     posts.append({"img": "img/" + name, "caption": p.get("caption", ""),
                   "link": p["permalink"], "video": p["media_type"] == "VIDEO",
+                  "video_url": p.get("media_url") if p["media_type"] == "VIDEO" else "",
                   "date": p["timestamp"]})
 
 for f in IMG.iterdir():            # remove photos of posts that dropped out
