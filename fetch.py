@@ -4,7 +4,7 @@ Output: docs/feed.json + docs/img/<id>.jpg (served by GitHub Pages)."""
 import json, os, pathlib, urllib.parse, urllib.request, datetime
 
 TOKEN = os.environ["IG_TOKEN"].strip()
-COUNT = int(os.environ.get("IG_COUNT", "16"))
+COUNT = int(os.environ.get("IG_COUNT", "48"))
 API = "https://graph.facebook.com/v21.0/"
 OUT = pathlib.Path("docs"); IMG = OUT / "img"
 IMG.mkdir(parents=True, exist_ok=True)
