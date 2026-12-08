@@ -23,8 +23,27 @@ if not ig_id:
     pages = api("me/accounts", fields="name,instagram_business_account")["data"]
     ig_id = next(p["instagram_business_account"]["id"] for p in pages if p.get("instagram_business_account"))
 
-data = api(f"{ig_id}/media", limit=COUNT,
-           fields="id,caption,media_type,media_url,thumbnail_url,permalink,timestamp")["data"]
+FIELDS = "id,caption,media_type,media_url,thumbnail_url,permalink,shortcode,timestamp,is_shared_to_feed"
+media, after = [], None
+while len(media) < 300:                      # newest 300 posts (enough to find pinned ones)
+    q = {"limit": 50, "fields": FIELDS}
+    if after:
+        q["after"] = after
+    page = api(f"{ig_id}/media", **q)
+    media += page.get("data", [])
+    after = page.get("paging", {}).get("cursors", {}).get("after")
+    if not after or not page.get("paging", {}).get("next"):
+        break
+
+# like the Instagram profile grid: skip reels that were posted to the Reels tab only
+media = [m for m in media if m.get("is_shared_to_feed") is not False]
+
+# pinned posts first (Instagram's API doesn't expose pins, so they're listed in pinned.txt)
+pinned = [l.strip().rstrip("/").split("/")[-1] for l in open("pinned.txt") if l.strip() and not l.startswith("#")] \
+    if os.path.exists("pinned.txt") else []
+by_code = {m.get("shortcode"): m for m in media}
+data = [by_code[c] for c in pinned if c in by_code] + [m for m in media if m.get("shortcode") not in pinned]
+data = data[:COUNT]
 
 posts, keep = [], set()
 for p in data:
@@ -39,7 +58,7 @@ for p in data:
     posts.append({"img": "img/" + name, "caption": p.get("caption", ""),
                   "link": p["permalink"], "video": p["media_type"] == "VIDEO",
                   "video_url": p.get("media_url") if p["media_type"] == "VIDEO" else "",
-                  "date": p["timestamp"]})
+                  "date": p["timestamp"], "pinned": p.get("shortcode") in pinned})
 
 for f in IMG.iterdir():            # remove photos of posts that dropped out
     if f.name not in keep:
