@@ -1,0 +1,5 @@
+# Pinned posts shown first on the website (same order as on Instagram).
+# One Instagram link or shortcode per line. Update when you change pins on Instagram.
+DKfgMrUhwed
+DHrAHQLPrTI
+C_efsvMPCxL
