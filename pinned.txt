@@ -3,6 +3,10 @@
 # New posts published after 'synced' show up automatically right after the pinned ones.
 # To resync: copy the post codes from the Instagram profile in the same order.
 synced: 2026-12-08T19:30:00Z
+# 'hide:' = keep on Instagram, but don't show on the website (hiring posts etc.)
+hide: DgfwFcJieFN
+hide: DdFacdSvsjU
+hide: Decm4BdSOGC
 pinned: DKfgMrUhwed
 pinned: DHrAHQLPrTI
 pinned: C_efsvMPCxL
