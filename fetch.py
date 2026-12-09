@@ -1,13 +1,19 @@
 """Daily job: pulls the latest @welldone.cabinetry posts and saves them for the website.
 Uses a read-only, never-expiring token of the Meta system user "site-feed" (secret IG_TOKEN).
-Output: docs/feed.json + docs/img/<id>.jpg (served by GitHub Pages)."""
-import json, os, pathlib, urllib.parse, urllib.request, datetime
+Output: docs/feed.json + docs/img/<id>.jpg (full size, for the lightbox)
++ docs/thumb/<id>.jpg (small, fast copies for the grid). Served by GitHub Pages."""
+import io, json, os, pathlib, urllib.parse, urllib.request, datetime
+try:
+    from PIL import Image
+except ImportError:          # thumbnails are optional; the site falls back to full images
+    Image = None
 
 TOKEN = os.environ["IG_TOKEN"].strip()
 COUNT = int(os.environ.get("IG_COUNT", "48"))
 API = "https://graph.facebook.com/v21.0/"
-OUT = pathlib.Path("docs"); IMG = OUT / "img"
-IMG.mkdir(parents=True, exist_ok=True)
+OUT = pathlib.Path("docs"); IMG = OUT / "img"; THUMB = OUT / "thumb"
+IMG.mkdir(parents=True, exist_ok=True); THUMB.mkdir(parents=True, exist_ok=True)
+THUMB_W = 640
 
 def get(url):
     with urllib.request.urlopen(url, timeout=60) as r:
@@ -39,7 +45,7 @@ while len(media) < 1000:                     # enough history to find pinned/old
 media = [m for m in media if m.get("is_shared_to_feed") is not False]
 
 # order like the Instagram profile grid (pins + custom order are listed in pinned.txt)
-pinned, order, synced = [], [], ""
+pinned, order, hidden, synced = [], [], set(), ""
 if os.path.exists("pinned.txt"):
     for l in open("pinned.txt"):
         l = l.strip()
@@ -47,10 +53,13 @@ if os.path.exists("pinned.txt"):
             continue
         if l.startswith("synced:"):
             synced = l.split(":", 1)[1].strip()
+        elif l.startswith("hide:"):          # shown on Instagram, but not on the website
+            hidden.add(l.split(":", 1)[1].strip().rstrip("/").split("/")[-1])
         elif l.startswith("pinned:"):
             pinned.append(l.split(":", 1)[1].strip().rstrip("/").split("/")[-1])
         else:
             order.append(l.rstrip("/").split("/")[-1])
+media = [m for m in media if m.get("shortcode") not in hidden]
 by_code = {m.get("shortcode"): m for m in media}
 listed = set(pinned + order)
 ts = lambda m: m["timestamp"].replace("+0000", "Z")
@@ -61,7 +70,21 @@ if not order:
     data += rest
 data = data[:COUNT]
 
-posts, keep = [], set()
+def make_thumb(src, dst):
+    if Image is None:
+        return False
+    try:
+        im = Image.open(src)
+        im = im.convert("RGB")
+        if im.width > THUMB_W:
+            im = im.resize((THUMB_W, round(im.height * THUMB_W / im.width)), Image.LANCZOS)
+        im.save(dst, "JPEG", quality=80, optimize=True, progressive=True)
+        return True
+    except Exception as e:
+        print("thumb failed", src, e)
+        return False
+
+posts, keep, keep_t = [], set(), set()
 for p in data:
     src = p.get("thumbnail_url") if p["media_type"] == "VIDEO" else p.get("media_url")
     if not src:
@@ -71,13 +94,20 @@ for p in data:
     if not f.exists():
         f.write_bytes(get(src))
     keep.add(name)
-    posts.append({"img": "img/" + name, "caption": p.get("caption", ""),
+    t = THUMB / name
+    has_t = t.exists() or make_thumb(f, t)
+    if has_t:
+        keep_t.add(name)
+    posts.append({"img": "img/" + name, "thumb": ("thumb/" + name) if has_t else "img/" + name, "caption": p.get("caption", ""),
                   "link": p["permalink"], "video": p["media_type"] == "VIDEO",
                   "video_url": p.get("media_url") if p["media_type"] == "VIDEO" else "",
                   "date": p["timestamp"], "pinned": p.get("shortcode") in pinned})
 
 for f in IMG.iterdir():            # remove photos of posts that dropped out
     if f.name not in keep:
+        f.unlink()
+for f in THUMB.iterdir():
+    if f.name not in keep_t:
         f.unlink()
 
 (OUT / "feed.json").write_text(json.dumps({
